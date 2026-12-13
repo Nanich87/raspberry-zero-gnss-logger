@@ -435,6 +435,8 @@ The control panel has **no authentication**. Anyone who can reach port 80 can st
 
 ## Credits and license
 
+This project is licensed under the **GNU GPL v3** (see [`LICENSE`](LICENSE)), because it includes code from ReachView, which is GPL v3.
+
 - **RTKLIB** by T. Takasu, rtklibexplorer fork. BSD 2-clause license.
 - `RtkController.py`, `gps_time.py` and `reach_tools.py` are based on **ReachView** by Emlid Ltd. and are licensed under the **GNU GPL v3**.
 - The bundled **Socket.IO** client is MIT-licensed.
