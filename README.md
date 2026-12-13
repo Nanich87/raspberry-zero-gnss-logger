@@ -1,5 +1,8 @@
 # Raspberry Zero GNSS Logger
 
+<a href="README.bg.md"><img src="https://img.shields.io/badge/%D0%91%D1%8A%D0%BB%D0%B3%D0%B0%D1%80%D1%81%D0%BA%D0%B8-6b7685?style=for-the-badge" alt="Български" /></a>
+<a href="README.md"><img src="https://img.shields.io/badge/English-2b7de9?style=for-the-badge" alt="English" /></a>
+
 A small, self-contained GNSS logger and RTK rover built on a **Raspberry Pi Zero** and a **u-blox receiver** (NEO-6M, NEO-M8T or ZED-F9P). It runs [RTKLIB](https://github.com/rtklibexplorer/RTKLIB) and is controlled from a web panel that you open from your phone or laptop in the field. You need no keyboard, no screen and no internet.
 
 ![RTKLIB Control Panel](images/rtklib-control-panel.png "RTKLIB Control Panel")
@@ -16,6 +19,7 @@ A small, self-contained GNSS logger and RTK rover built on a **Raspberry Pi Zero
 - [Repository layout](#repository-layout)
 - [Troubleshooting](#troubleshooting)
 - [Security](#security)
+- [Related](#related)
 - [Credits and license](#credits-and-license)
 
 ## What it does
@@ -393,6 +397,7 @@ Process the RINEX files with `rnx2rtkp` or RTKPOST, using base station or CORS d
 ├── rtkrcv.c                    rtkrcv with the extended "mark" command
 ├── rtkserver.service           systemd service → /etc/systemd/system
 ├── rc.local                    Alternative boot script → /etc/rc.local
+├── README.md, README.bg.md     This file, in English and Bulgarian
 └── images/                     Screenshot
 ```
 
@@ -432,6 +437,10 @@ Process the RINEX files with `rnx2rtkp` or RTKPOST, using base station or CORS d
 ## Security
 
 The control panel has **no authentication**. Anyone who can reach port 80 can start and stop logging, download files and shut down the device. Use it only on a network you trust, such as the Pi's own hotspot or your phone's tethering.
+
+## Related
+
+- [raspberry-pi-zero-base-station](https://github.com/Nanich87/raspberry-pi-zero-base-station): a simpler GNSS base station on the same Pi Zero and u-blox setup. One button starts and stops raw logging, with no web panel or network needed, and there is a 3D-printable enclosure.
 
 ## Credits and license
 
