@@ -1,6 +1,6 @@
 # Raspberry Zero GNSS Logger
 
-A small, self-contained GNSS logger and RTK rover built on a **Raspberry Pi Zero** and a **u-blox receiver** (NEO-6M or ZED-F9P). It runs [RTKLIB](https://github.com/rtklibexplorer/RTKLIB) and is controlled from a web panel that you open from your phone or laptop in the field. You need no keyboard, no screen and no internet.
+A small, self-contained GNSS logger and RTK rover built on a **Raspberry Pi Zero** and a **u-blox receiver** (NEO-6M, NEO-M8T or ZED-F9P). It runs [RTKLIB](https://github.com/rtklibexplorer/RTKLIB) and is controlled from a web panel that you open from your phone or laptop in the field. You need no keyboard, no screen and no internet.
 
 ![RTKLIB Control Panel](images/rtklib-control-panel.png "RTKLIB Control Panel")
 
@@ -44,7 +44,7 @@ A small, self-contained GNSS logger and RTK rover built on a **Raspberry Pi Zero
 | Part | Notes |
 |---|---|
 | Raspberry Pi Zero / Zero W / Zero 2 W | Any Pi works; the Zero is used for its size and low power |
-| u-blox NEO-6M **or** ZED-F9P | Connected to the Pi's UART (`/dev/serial0`) |
+| u-blox NEO-6M, NEO-M8T **or** ZED-F9P | Connected to the Pi's UART (`/dev/serial0`) |
 | GNSS antenna | Use a multi-band antenna for the ZED-F9P |
 | 3 LEDs and resistors (optional) | Status indication |
 | SSD1306 OLED, 128×32 or 128×64, I2C (optional) | Status display |
