@@ -9,6 +9,11 @@
 	--ok: #2fbf6b;
 	--warn: #f0a531;
 	--err: #ef5350;
+	/* satellite systems: told apart also with colour-blindness; -ink is the text on them */
+	--gps: #338ced;     --gps-ink: #0b0b0b;
+	--glonass: #dc3c3d; --glonass-ink: #ffffff;
+	--galileo: #00a888; --galileo-ink: #0b0b0b;
+	--beidou: #c79500;  --beidou-ink: #0b0b0b;
 	--radius: 12px;
 	--font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
 	--mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace;
@@ -26,6 +31,10 @@
 		--ok: #15803d;
 		--warn: #b45309;
 		--err: #dc2626;
+		--gps: #257de0;     --gps-ink: #ffffff;
+		--glonass: #ec4647; --glonass-ink: #ffffff;
+		--galileo: #00b894; --galileo-ink: #0b0b0b;
+		--beidou: #f2a600;  --beidou-ink: #0b0b0b;
 	}
 }
 
@@ -455,6 +464,113 @@ body {
 
 .icon-btn[aria-pressed="true"] { color: var(--accent); }
 .pos-stats.is-stale dd { color: var(--muted); }
+
+/* ---------- sky view ---------- */
+
+.panel.sky-panel { height: auto; margin-bottom: 16px; }
+
+[data-sys]           { --sys: var(--muted); --sys-ink: var(--bg); }
+[data-sys="GPS"]     { --sys: var(--gps); --sys-ink: var(--gps-ink); }
+[data-sys="GLONASS"] { --sys: var(--glonass); --sys-ink: var(--glonass-ink); }
+[data-sys="Galileo"] { --sys: var(--galileo); --sys-ink: var(--galileo-ink); }
+[data-sys="BeiDou"]  { --sys: var(--beidou); --sys-ink: var(--beidou-ink); }
+
+.sky {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 16px;
+	padding: 16px;
+}
+
+.sky[hidden] { display: none; }
+
+@media (min-width: 720px) {
+	.sky { grid-template-columns: 340px 1fr; }
+}
+
+.sky-plot { display: block; width: 100%; max-width: 360px; margin: 0 auto; }
+.sky-dome { fill: var(--surface-2); stroke: var(--border); }
+.sky-grid { fill: none; stroke: var(--border); }
+
+.sky-plot text { text-anchor: middle; dominant-baseline: central; }
+.sky-axis { fill: var(--muted); font: 11px var(--font); }
+
+.sky-sat { cursor: pointer; }
+.sky-sat circle { fill: var(--sys); stroke: var(--surface-2); stroke-width: 2; }
+.sky-sat text { fill: var(--sys-ink); font: 650 9px var(--font); }
+.sky-sat.is-unused circle { fill: var(--surface); stroke: var(--sys); stroke-width: 1.5; }
+.sky-sat.is-unused text { fill: var(--text); }
+.sky-sat.is-selected circle { stroke: var(--text); stroke-width: 2.5; }
+
+.sky-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.sky-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; }
+
+.sky-legend span::before {
+	content: "";
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	margin-right: 6px;
+	border-radius: 50%;
+	background: var(--sys);
+}
+
+.sky-legend .is-unused::before { background: none; border: 1.5px solid var(--muted); }
+
+.sky-bars {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
+	gap: 10px 0;
+}
+
+.sky-bar {
+	display: grid;
+	justify-items: center;
+	gap: 3px;
+	padding: 2px 0;
+	color: var(--text);
+	font: 11px/1.3 var(--font);
+	font-variant-numeric: tabular-nums;
+	background: none;
+	border: 0;
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.sky-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.sky-bar.is-selected { background: var(--surface-2); }
+
+.bar-track {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	width: 100%;
+	height: 72px;
+	border-bottom: 1px solid var(--border);
+}
+
+/* 40 dB-Hz of the 55 at the top (SNR_MAX in main.js) */
+.bar-track::before {
+	content: "";
+	position: absolute;
+	inset: auto 0 72.7%;
+	border-top: 1px dashed var(--border);
+}
+
+.bar-fill {
+	position: relative;
+	width: 14px;
+	background: var(--sys);
+	border-radius: 4px 4px 0 0;
+	transition: height .4s ease;
+}
+
+.sky-bar.is-unused .bar-fill { background: none; border: 1.5px solid var(--sys); border-bottom: 0; }
+
+.bar-id { color: var(--muted); }
+.sky-detail { min-height: 1.45em; font-size: 12.5px; }
 
 /* Leaflet controls in the panel's colours */
 .leaflet-container { font: 12px/1.4 var(--font); }

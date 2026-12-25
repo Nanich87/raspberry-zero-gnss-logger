@@ -28,6 +28,8 @@ import signal
 import pexpect
 from threading import Semaphore, Thread
 
+import satellites
+
 
 # This module automates working with RTKRCV directly
 # You can get sat levels, current status, start and restart the software
@@ -341,3 +343,38 @@ class RtkController:
 		self.semaphore.release()
 
 		return 1
+
+	def query(self, command, timeout=3):
+		"""Output of a console command. Call it with the semaphore held."""
+
+		# drop what is left of an earlier command that timed out, or its
+		# prompt would be taken for the end of this one
+
+		try:
+			while True:
+				self.child.read_nonblocking(4096, timeout=0)
+		except pexpect.TIMEOUT:
+			pass
+		self.child.buffer = ''
+
+		self.child.send(command + '\r\n')
+		self.child.expect_exact('rtkrcv>', timeout=timeout)
+
+		return self.child.before
+
+	def getSatellites(self):
+		"""Satellites the rover tracks (see satellites.py), or None if
+		rtkrcv is not running or does not answer."""
+
+		with self.semaphore:
+			if not (self.launched and self.started):
+				return None
+
+			try:
+				positions = self.query('satellite -1')
+				signals = self.query('observ -1')
+			except (pexpect.ExceptionPexpect, OSError):
+				return None
+
+		return satellites.merge(satellites.parse_satellite(positions),
+			satellites.parse_observ(signals))

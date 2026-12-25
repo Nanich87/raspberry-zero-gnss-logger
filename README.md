@@ -41,6 +41,7 @@ A small, self-contained GNSS logger and RTK rover built on a **Raspberry Pi Zero
 - **Status LEDs** on GPIO, so you can see the state without opening the panel.
 - **OLED status display** (optional SSD1306 on I2C) showing the IP address, the rover's solution, recording and time sync state, the time, CPU temperature and free storage.
 - **Rover position and map.** Shows the solution quality (FIX, FLOAT, SINGLE…), satellites, accuracy, age and ratio, and the rover's position and track on a map, coloured by quality.
+- **Sky view.** Plots the satellites the rover tracks by azimuth and elevation, with the signal strength of each one and whether the solution uses it.
 - **Mobile-friendly panel** with a light and dark theme. All assets are served locally, so it works without internet. Only the map's background tiles need internet on the phone or laptop.
 
 ## Hardware
@@ -355,6 +356,8 @@ Typical field workflow:
 
 The **Position** panel shows the current solution and a map of the rover's track: one point per second, kept for the last hour, green for FIX, orange for FLOAT, blue for DGPS and red for SINGLE. The map follows the rover until you pan it; the target button turns following back on, and the trash button clears the track. The background map comes from OpenStreetMap through the device you view the panel on; without internet the track is drawn on a grid with a scale bar.
 
+The **Sky view** panel shows the satellites the rover tracks, updated every 2–3 seconds while the rover runs. In the plot, north is up, the centre is straight overhead and the edge is the horizon. The bars show the L1 signal strength in dB-Hz, with a dashed line at 40. Colours mark the satellite system; filled satellites are used in the solution, hollow ones are not. Click or tap a satellite for its azimuth, elevation and signal. In RTK modes, `rtkrcv` doesn't report which satellites a SINGLE solution uses, so then all are drawn filled and only the number tracked is shown. A satellite appears in the plot once the rover has its ephemeris and a position; until then it has only a bar.
+
 The **Messages** panel shows what the server is doing, with timestamps. The **Logs** panel lists every file in `/home/pi/log`, newest first. Each server start also creates a `<time>.log` file there, containing the web server's request log.
 
 To free space, click the trash icon next to a file, or the trash icon in the **Logs** header to delete all files. Both ask for confirmation. Files that a process has open can't be deleted and are marked **REC** or **IN USE**: the running recording, the rover's logs while it runs, and the server's current `.log` file.
@@ -385,6 +388,7 @@ Process the RINEX files with `rnx2rtkp` or RTKPOST, using base station or CORS d
 │   │   ├── gps_time.py         Sets the system clock from UBX NAV-TIMEUTC
 │   │   ├── display.py          SSD1306 OLED status display over I2C
 │   │   ├── solution.py         Reads rtkrcv's llh / NMEA solution output
+│   │   ├── satellites.py       Parses rtkrcv's satellite tables for the sky view
 │   │   ├── reach_tools.py      Helpers
 │   │   ├── index.html          Control panel page
 │   │   ├── static/             CSS, JS, bundled Socket.IO client and Leaflet

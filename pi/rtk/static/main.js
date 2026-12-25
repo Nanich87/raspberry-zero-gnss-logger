@@ -140,6 +140,7 @@
         }
 
         renderPosition();
+        renderSky();
     }
 
     // ---------- files ----------
@@ -428,6 +429,166 @@
         if (state.connected) socket.emit("clear_track");
     });
 
+    // ---------- sky view ----------
+
+    var SVG_NS = "http://www.w3.org/2000/svg";
+    var SKY_C = 160, SKY_R = 135;      // centre and horizon radius in the SVG
+    var SNR_MAX = 55;                  // dB-Hz at the top of a bar
+    var SKY_STALE_MS = 10000;
+
+    var sky = {
+        data: null,       // {sats: [...], used_known: bool}
+        at: 0,
+        hover: null,      // id under the pointer or focused
+        picked: null      // id clicked: stays selected
+    };
+
+    function askSatellites() {
+        if (state.connected && state.rover && !document.hidden) socket.emit("satellites");
+    }
+
+    function onSatellites(data) {
+        // one missed answer isn't worth clearing the plot: it goes stale by itself
+        if (data) { sky.data = data; sky.at = Date.now(); }
+        renderSky();
+    }
+
+    function satClass(base, s) {
+        var used = !sky.data.used_known || s.used;
+        return base + (used ? "" : " is-unused") + (s.id === (sky.hover || sky.picked) ? " is-selected" : "");
+    }
+
+    function satText(s) {
+        var parts = [s.id, s.sys];
+        parts.push(s.az === null ? "position not known yet"
+            : "azimuth " + s.az.toFixed(0) + "°, elevation " + s.el.toFixed(0) + "°");
+        parts.push(s.snr === null ? "no L1 signal strength" : s.snr.toFixed(0) + " dB-Hz");
+        if (sky.data.used_known) parts.push(s.used ? "used" : "not used");
+        return parts.join(" · ");
+    }
+
+    function bindSat(el, id) {
+        el.addEventListener("pointerenter", function (e) {
+            if (e.pointerType === "mouse") { sky.hover = id; renderSky(); }
+        });
+        el.addEventListener("pointerleave", function () { sky.hover = null; renderSky(); });
+        el.addEventListener("focus", function () {
+            if (el.matches(":focus-visible")) { sky.hover = id; renderSky(); }
+        });
+        el.addEventListener("blur", function () { sky.hover = null; renderSky(); });
+        el.addEventListener("click", function () {
+            sky.picked = sky.picked === id ? null : id;
+            renderSky();
+        });
+    }
+
+    // Create, reuse and drop elements so that parent holds one per satellite, in order
+    function syncSats(parent, sats, create, update) {
+        var old = {};
+        Array.prototype.forEach.call(parent.children, function (el) { old[el.getAttribute("data-id")] = el; });
+        sats.forEach(function (s, i) {
+            var el = old[s.id];
+            delete old[s.id];
+            if (!el) {
+                el = create(s);
+                el.setAttribute("data-id", s.id);
+                el.setAttribute("data-sys", s.sys);
+                bindSat(el, s.id);
+            }
+            if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null);
+            update(el, s);
+        });
+        Object.keys(old).forEach(function (id) { parent.removeChild(old[id]); });
+    }
+
+    function createMarker(s) {
+        var g = document.createElementNS(SVG_NS, "g");
+        var c = document.createElementNS(SVG_NS, "circle");
+        c.setAttribute("r", 11);
+        var t = document.createElementNS(SVG_NS, "text");
+        t.textContent = s.id;
+        g.appendChild(c);
+        g.appendChild(t);
+        return g;
+    }
+
+    function updateMarker(g, s) {
+        // zenith in the centre, horizon on the edge, north up, east right
+        var r = SKY_R * (90 - s.el) / 90, a = s.az * Math.PI / 180;
+        g.setAttribute("transform", "translate(" + (SKY_C + r * Math.sin(a)).toFixed(1) + " " +
+            (SKY_C - r * Math.cos(a)).toFixed(1) + ")");
+        g.setAttribute("class", satClass("sky-sat", s));
+    }
+
+    function createBar() {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.innerHTML = '<span class="bar-value"></span><span class="bar-track"><span class="bar-fill"></span></span><span class="bar-id"></span>';
+        return b;
+    }
+
+    function updateBar(b, s) {
+        b.className = satClass("sky-bar", s);
+        b.setAttribute("aria-label", satText(s));
+        b.querySelector(".bar-value").textContent = s.snr === null ? "–" : s.snr.toFixed(0);
+        b.querySelector(".bar-fill").style.height = Math.min(100, (s.snr || 0) / SNR_MAX * 100) + "%";
+        b.querySelector(".bar-id").textContent = s.id;
+    }
+
+    function renderSky() {
+        if (!state.connected || !state.rover) sky.data = null;
+        var fresh = sky.data && Date.now() - sky.at < SKY_STALE_MS;
+        var sats = fresh ? sky.data.sats : [];
+
+        $("sky").hidden = !sats.length;
+        $("sky-note").hidden = !!sats.length;
+        $("sky-note").textContent = !state.connected ? "Not connected"
+            : !state.rover ? "Start the rover to see the satellites"
+            : fresh ? "No satellites tracked yet. Check the antenna."
+            : "Waiting for satellite data…";
+        $("sky-summary").textContent = "";
+        if (!sats.length) return;
+
+        var used = sats.filter(function (s) { return s.used; }).length;
+        $("sky-summary").textContent = "· " + sats.length + " tracked" +
+            (sky.data.used_known ? ", " + used + " used" : "");
+
+        // the picked satellite is drawn last, so no other marker covers it
+        var placed = sats.filter(function (s) { return s.az !== null && s.el > 0; });
+        placed = placed.filter(function (s) { return s.id !== sky.picked; })
+            .concat(placed.filter(function (s) { return s.id === sky.picked; }));
+        syncSats($("sky-sats"), placed, createMarker, updateMarker);
+        syncSats($("sky-bars"), sats, createBar, updateBar);
+
+        var counts = {}, systems = [];
+        sats.forEach(function (s) {
+            if (!counts[s.sys]) { counts[s.sys] = 0; systems.push(s.sys); }
+            counts[s.sys]++;
+        });
+        var legend = $("sky-legend");
+        legend.textContent = "";
+        systems.forEach(function (name) {
+            var item = document.createElement("span");
+            item.setAttribute("data-sys", name);
+            item.textContent = name + " " + counts[name];
+            legend.appendChild(item);
+        });
+        if (sky.data.used_known && used < sats.length) {
+            var hollow = document.createElement("span");
+            hollow.className = "is-unused";
+            hollow.textContent = "Not used";
+            legend.appendChild(hollow);
+        }
+
+        var id = sky.hover || sky.picked;
+        var sel = sats.filter(function (s) { return s.id === id; })[0];
+        $("sky-detail").textContent = sel ? satText(sel)
+            : "Signal in dB-Hz, line at 40. Select a satellite for details.";
+    }
+
+    setInterval(renderSky, 2500);   // notices data going stale
+    document.addEventListener("visibilitychange", askSatellites);
+
     // ---------- deleting ----------
 
     var deleteDialog = $("confirm-delete");
@@ -554,6 +715,8 @@
 
     socket.on("solution", onSolution);
 
+    socket.on("satellites", onSatellites);
+
     socket.on("track", function (points) {
         pos.lastPoint = Date.now();   // the server's track is current up to now
         setTrack(points || []);
@@ -577,6 +740,7 @@
         if (!state.connected) return;
         socket.emit("cpu");
         socket.emit("load");
+        askSatellites();
     }
     setInterval(poll, 2500);
     setInterval(function () { if (state.connected) loadFiles(); }, 15000);

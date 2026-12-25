@@ -66,6 +66,9 @@ DISPLAY_RETRY = 30         # seconds between attempts to find a missing display
 TRACK_POINTS = 3600        # track kept for the map: 1 h at one point per second
 SOLUTION_STALE = 5         # seconds without a solution before it counts as lost
 
+# Sky view: rtkrcv is asked at most this often, however many panels are open
+SATELLITES_INTERVAL = 2    # seconds
+
 # SocketIO
 SOCKET_HOST = "0.0.0.0"
 SOCKET_PORT = 80
@@ -130,6 +133,10 @@ sol_lock = Lock()
 sol_session = 0            # bumped to stop the reader
 sol_latest = None          # last solution dict, with "rx" = time received
 sol_track = deque(maxlen=TRACK_POINTS)   # [lat, lon, q]
+
+# Sky view
+sat_lock = Lock()
+_sats = {"list": None, "at": 0}
 
 # Display
 display = StatusDisplay(DISPLAY_I2C_BUS, DISPLAY_I2C_ADDRESS, height=DISPLAY_HEIGHT)
@@ -402,6 +409,36 @@ def currentSolution():
 	if sol is None or time.time() - sol["rx"] > SOLUTION_STALE:
 		return None
 	return sol
+
+def usedFlagsValid():
+	"""Whether rtkrcv's "used" flags describe the current solution.
+
+	In the RTK modes they mark the satellites of the last solution with
+	corrections, so they say nothing about a SINGLE one."""
+	sol = currentSolution()
+	if sol is None:
+		return False
+	try:
+		mode = solution.read_conf(os.path.join(CONFIG_DIR, current_profile)).get("pos1-posmode", "")
+	except OSError:
+		return False
+	if mode.startswith("ppp"):
+		return False
+	return mode == "single" or sol["quality"] != "SINGLE"
+
+def satellitesPayload():
+	"""{"sats": [...], "used_known": bool} for the sky view, None if the
+	rover is stopped or rtkrcv doesn't answer."""
+	if not server_not_interrupted:
+		return None
+	with sat_lock:   # panels asking at the same time share one answer
+		if time.time() - _sats["at"] >= SATELLITES_INTERVAL:
+			_sats["list"] = rtk.getSatellites()
+			_sats["at"] = time.time()
+		sats = _sats["list"]
+	if sats is None:
+		return None
+	return {"sats": sats, "used_known": usedFlagsValid()}
 
 def watchStr2str(p):
 	"""Read str2str's output until it exits; report it if it exits on its own."""
@@ -739,6 +776,10 @@ def handleCpu():
 @socketio.on('load', namespace=SOCKET_NAMESPACE)
 def handleLoad():
 	emit("load", cpuUsage())
+
+@socketio.on('satellites', namespace=SOCKET_NAMESPACE)
+def handleSatellites():
+	emit("satellites", satellitesPayload())
 
 def handleWifi():
 	global wifi_is_enabled

@@ -143,6 +143,33 @@
 			</div>
 		</section>
 
+		<section class="panel sky-panel" aria-label="Sky view">
+			<div class="panel-head">
+				<h2>Sky view <span id="sky-summary" class="muted"></span></h2>
+			</div>
+			<div class="sky" id="sky">
+				<svg class="sky-plot" id="sky-plot" viewBox="0 0 320 320" role="img" aria-label="Satellite positions, north up, zenith in the centre">
+					<circle class="sky-dome" cx="160" cy="160" r="135"/>
+					<circle class="sky-grid" cx="160" cy="160" r="90"/>
+					<circle class="sky-grid" cx="160" cy="160" r="45"/>
+					<path class="sky-grid" d="M160 25v270M25 160h270"/>
+					<text class="sky-axis" x="160" y="14">N</text>
+					<text class="sky-axis" x="307" y="160">E</text>
+					<text class="sky-axis" x="160" y="306">S</text>
+					<text class="sky-axis" x="13" y="160">W</text>
+					<text class="sky-axis" x="172" y="78">30°</text>
+					<text class="sky-axis" x="172" y="123">60°</text>
+					<g id="sky-sats"></g>
+				</svg>
+				<div class="sky-side">
+					<div class="sky-legend" id="sky-legend"></div>
+					<div class="sky-bars" id="sky-bars" role="group" aria-label="Signal strength, dB-Hz"></div>
+					<div class="sky-detail muted" id="sky-detail"></div>
+				</div>
+			</div>
+			<div class="empty" id="sky-note"></div>
+		</section>
+
 		<section class="panels">
 			<div class="panel">
 				<div class="panel-head">
