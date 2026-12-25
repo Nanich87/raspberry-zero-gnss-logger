@@ -24,7 +24,7 @@ A small, self-contained GNSS logger and RTK rover built on a **Raspberry Pi Zero
 
 ## What it does
 
-- **Raw data logging.** Records the receiver's raw UBX stream to a file with `str2str`, for post-processing (PPK).
+- **Raw data logging.** Records the receiver's raw UBX stream to a file with `str2str`, for post-processing (PPK), also while the rover runs.
 - **RTK rover.** Runs `rtkrcv` with NTRIP corrections and serves the solution as NMEA over TCP.
 - **GPS time synchronisation.** The Pi Zero has no real-time clock. When no network time is available, the clock is set from the receiver's UBX `NAV-TIMEUTC` message, so log file names and timestamps are correct.
 - **Web control panel** with:
@@ -34,6 +34,7 @@ A small, self-contained GNSS logger and RTK rover built on a **Raspberry Pi Zero
   - device shutdown, with a confirmation dialog.
 - **Live status:**
   - rover and recording state;
+  - NTRIP corrections: whether data is arriving, from how many base satellites and how fast;
   - time sync state;
   - CPU temperature and CPU use;
   - free storage.
@@ -111,7 +112,7 @@ When you shut the device down from the panel, the display says so.
 ```
 
 - **`rtkserver.py`** is the web server. It starts and stops `str2str` as a subprocess and drives `rtkrcv` through its interactive console, using `pexpect`.
-- Raw logging and the rover both use the serial port, so the panel only lets you run one at a time. Time sync also reads the serial port, so it is only available while both are stopped.
+- Only one program can use the serial port. While the rover runs, `rtkrcv` holds it and repeats the raw data on the local TCP port 27001 (`RAW_PORT`), where `str2str` records it. You can start and stop recording without disturbing the rover, but not start the rover during a recording made without it. Time sync also reads the serial port, so it is only available while both are stopped.
 
 ## Installation
 
@@ -333,7 +334,7 @@ The control panel and the display read the solution from the profile's own TCP s
 
 In `kinematic` and other RTK modes, `rtkrcv` outputs a solution only while corrections arrive from the base. If the map keeps saying "No solution yet", check the NTRIP stream (the `base_*.rtcm3` log should grow).
 
-You can also record the rover's input streams by setting `logstr1-type` and `logstr2-type` to `file`. The paths are already set to `/home/pi/log/rover_*.ubx` and `base_*.rtcm3`.
+You can also record the rover's input streams by setting `logstr1-type` and `logstr2-type` to `file`. The paths are already set to `/home/pi/log/rover_*.ubx` and `base_*.rtcm3`. With `logstr1` in use, **Record raw** doesn't work while the rover runs, because it needs that stream.
 
 ## Using the control panel
 
@@ -341,9 +342,9 @@ You can also record the rover's input streams by setting `logstr1-type` and `log
 |---|---|---|
 | **Receiver** dropdown | Chooses the `rtkrcv` profile (NEO-6M, ZED-F9P, …) | Rover stopped |
 | **Start rover** | Launches `rtkrcv` with the selected profile and starts the solution | Rover and recording stopped |
-| **Stop rover** | Stops and shuts down `rtkrcv` | Rover running |
-| **Restart** | Stop, wait 5 s, start | Rover running |
-| **Record raw** / **Stop recording** | Starts or stops `str2str`, writing `/home/pi/log/YYYY-MM-DD-HH-MM-SS.ubx` | Rover stopped |
+| **Stop rover** | Stops and shuts down `rtkrcv`, and the recording if there is one | Rover running |
+| **Restart** | Stop, wait 5 s, start | Rover running, not recording |
+| **Record raw** / **Stop recording** | Starts or stops `str2str`, writing `/home/pi/log/YYYY-MM-DD-HH-MM-SS.ubx` | Always, except during time sync |
 | **Sync time** | Sets the system clock from GPS, if NTP has not already synced it | Rover and recording stopped |
 | **Shut down** | Powers off the Pi, after a confirmation | Recording stopped |
 
@@ -355,6 +356,8 @@ Typical field workflow:
 4. Stop it, download the files and press **Shut down** before you cut the power.
 
 The **Position** panel shows the current solution and a map of the rover's track: one point per second, kept for the last hour, green for FIX, orange for FLOAT, blue for DGPS and red for SINGLE. The map follows the rover until you pan it; the target button turns following back on, and the trash button clears the track. The background map comes from OpenStreetMap through the device you view the panel on; without internet the track is drawn on a grid with a scale bar.
+
+The **Corrections** tile shows the base data the rover gets. **Receiving** means data is arriving, with the number of base satellites and the data rate; it is orange until the first base satellites arrive. **No data** means nothing has come for 10 seconds, or for 30 after the start, with the time and `rtkrcv`'s last message. **check login** means the caster keeps closing the connection, usually because of a wrong user name, password or mountpoint.
 
 The **Sky view** panel shows the satellites the rover tracks, updated every 2–3 seconds while the rover runs. In the plot, north is up, the centre is straight overhead and the edge is the horizon. The bars show the L1 signal strength in dB-Hz, with a dashed line at 40. Colours mark the satellite system; filled satellites are used in the solution, hollow ones are not. Click or tap a satellite for its azimuth, elevation and signal. In RTK modes, `rtkrcv` doesn't report which satellites a SINGLE solution uses, so then all are drawn filled and only the number tracked is shown. A satellite appears in the plot once the rover has its ephemeris and a position; until then it has only a bar.
 

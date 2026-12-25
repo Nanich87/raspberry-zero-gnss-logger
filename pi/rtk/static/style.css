@@ -130,16 +130,8 @@ body {
 	gap: 10px;
 }
 
-/* 7 tiles: Solution takes two cells where the columns don't divide 7 */
-#t-sol { grid-column: span 2; }
-
 @media (min-width: 640px) {
 	.tiles { grid-template-columns: repeat(4, 1fr); }
-}
-
-@media (min-width: 1040px) {
-	.tiles { grid-template-columns: repeat(7, 1fr); }
-	#t-sol { grid-column: auto; }
 }
 
 .tile {

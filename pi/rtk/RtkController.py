@@ -362,9 +362,20 @@ class RtkController:
 
 		return self.child.before
 
-	def getSatellites(self):
-		"""Satellites the rover tracks (see satellites.py), or None if
-		rtkrcv is not running or does not answer."""
+	def setOption(self, name, value):
+		"""Change an option of the loaded config; it applies at the next start."""
+
+		with self.semaphore:
+			try:
+				return 'changed' in self.query('set ' + name + ' ' + value)
+			except (pexpect.ExceptionPexpect, OSError):
+				return False
+
+	def getReception(self):
+		"""What the rover receives, or None if rtkrcv is not running or does
+		not answer (formats: see satellites.py):
+
+		{"sats": [...], "base": {...} or None, "base_sats": number}"""
 
 		with self.semaphore:
 			if not (self.launched and self.started):
@@ -373,8 +384,13 @@ class RtkController:
 			try:
 				positions = self.query('satellite -1')
 				signals = self.query('observ -1')
+				streams = self.query('stream')
 			except (pexpect.ExceptionPexpect, OSError):
 				return None
 
-		return satellites.merge(satellites.parse_satellite(positions),
-			satellites.parse_observ(signals))
+		return {
+			"sats": satellites.merge(satellites.parse_satellite(positions),
+				satellites.parse_observ(signals)),
+			"base": satellites.parse_stream(streams),
+			"base_sats": len(satellites.parse_observ(signals, "2")),
+		}

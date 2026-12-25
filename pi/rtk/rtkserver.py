@@ -66,8 +66,13 @@ DISPLAY_RETRY = 30         # seconds between attempts to find a missing display
 TRACK_POINTS = 3600        # track kept for the map: 1 h at one point per second
 SOLUTION_STALE = 5         # seconds without a solution before it counts as lost
 
-# Sky view: rtkrcv is asked at most this often, however many panels are open
+# Sky view and corrections: rtkrcv is asked at most this often, however many
+# panels are open
 SATELLITES_INTERVAL = 2    # seconds
+
+# While the rover runs, rtkrcv holds the serial port and repeats the receiver's
+# raw data on this local TCP port, where str2str records it
+RAW_PORT = 27001
 
 # SocketIO
 SOCKET_HOST = "0.0.0.0"
@@ -102,6 +107,7 @@ time_sync_in_progress = False
 wifi_is_enabled = True
 proc = None
 proc_lock = Lock()
+raw_from_rover = False     # rtkrcv repeats the raw data on RAW_PORT
 current_profile = os.path.basename(CONFIG_NAME)
 
 # CPU
@@ -136,7 +142,8 @@ sol_track = deque(maxlen=TRACK_POINTS)   # [lat, lon, q]
 
 # Sky view
 sat_lock = Lock()
-_sats = {"list": None, "at": 0}
+_sats = {"data": None, "at": 0}
+_base = {"bytes": 0, "at": 0}   # correction bytes so far, when they last grew
 
 # Display
 display = StatusDisplay(DISPLAY_I2C_BUS, DISPLAY_I2C_ADDRESS, height=DISPLAY_HEIGHT)
@@ -299,6 +306,9 @@ def start():
 	sendMessage("Receiver profile: %s" % PROFILE_NAMES.get(current_profile, current_profile))
 	launchResult = launchRover(os.path.join(CONFIG_DIR, current_profile))
 	if launchResult == 1:
+		openRawPort()
+		_sats["at"] = 0
+		_base.update(bytes=0, at=time.time())
 		startResult = startRover()
 		if startResult != -1:
 			socketio.emit("state", True, namespace=SOCKET_NAMESPACE)
@@ -311,7 +321,25 @@ def start():
 		orange_led.on()
 		socketio.emit("state", False, namespace=SOCKET_NAMESPACE)
 
+def openRawPort():
+	"""Have rtkrcv repeat the raw data on RAW_PORT, unless the profile already
+	uses that stream (logstr1). Call it before the rover starts."""
+	global raw_from_rover
+	raw_from_rover = False
+	try:
+		used = solution.read_conf(os.path.join(CONFIG_DIR, current_profile)).get("logstr1-type", "")
+	except OSError:
+		return
+	if used not in ("", "off"):
+		return
+	raw_from_rover = (rtk.setOption("logstr1-path", "127.0.0.1:%d" % RAW_PORT)
+		and rtk.setOption("logstr1-type", "tcpsvr"))
+	if not raw_from_rover:
+		sendMessage("Raw data can't be recorded while the rover runs: rtkrcv refused the option")
+
 def stop():
+	if server_not_interrupted and proc is not None:
+		str2str()   # its data comes from the rover: finish the file first
 	stopSolutionReader()
 	stopRover()
 	shutdownRover()
@@ -426,19 +454,32 @@ def usedFlagsValid():
 		return False
 	return mode == "single" or sol["quality"] != "SINGLE"
 
+def correctionsPayload(data):
+	"""State of the correction stream: {"type", "bytes", "bps", "message",
+	"sats", "idle"}, idle being the seconds since data last arrived (or since
+	the rover started). None if rtkrcv didn't tell."""
+	base = data["base"]
+	if base is None:
+		return None
+	return dict(base, sats=data["base_sats"], idle=round(time.time() - _base["at"], 1))
+
 def satellitesPayload():
-	"""{"sats": [...], "used_known": bool} for the sky view, None if the
-	rover is stopped or rtkrcv doesn't answer."""
+	"""{"sats": [...], "used_known": bool, "corrections": {...}} for the sky
+	view and the corrections tile, None if the rover is stopped or rtkrcv
+	doesn't answer."""
 	if not server_not_interrupted:
 		return None
 	with sat_lock:   # panels asking at the same time share one answer
 		if time.time() - _sats["at"] >= SATELLITES_INTERVAL:
-			_sats["list"] = rtk.getSatellites()
+			data = _sats["data"] = rtk.getReception()
 			_sats["at"] = time.time()
-		sats = _sats["list"]
-	if sats is None:
-		return None
-	return {"sats": sats, "used_known": usedFlagsValid()}
+			if data and data["base"] and data["base"]["bytes"] != _base["bytes"]:
+				_base.update(bytes=data["base"]["bytes"], at=_sats["at"])
+		data = _sats["data"]
+		if data is None:
+			return None
+		return {"sats": data["sats"], "used_known": usedFlagsValid(),
+			"corrections": correctionsPayload(data)}
 
 def watchStr2str(p):
 	"""Read str2str's output until it exits; report it if it exits on its own."""
@@ -464,7 +505,18 @@ def str2str():
 	global proc
 	with proc_lock:
 		if proc is None:
-			args = os.path.join(RTKLIB_PATH, STR2STR_PATH) + ' -in serial://serial0:' + '{0}'.format(SERIAL_PORT_BAUD_RATE) + ':8:n:1:off -out '+ os.path.join(LOG_PATH, time.strftime("%Y-%m-%d-%H-%M-%S")) + '.ubx'
+			if not rtk.launched:
+				source = 'serial://serial0:%d:8:n:1:off' % SERIAL_PORT_BAUD_RATE
+			elif server_not_interrupted and raw_from_rover:
+				source = 'tcpcli://127.0.0.1:%d' % RAW_PORT
+			else:
+				if server_not_interrupted:
+					sendMessage("Can't record: the profile already uses the rover's raw data stream (logstr1)")
+				else:
+					sendMessage("Can't record while the rover is starting or stopping")
+				socketio.emit("str2str", False, namespace=SOCKET_NAMESPACE)
+				return
+			args = os.path.join(RTKLIB_PATH, STR2STR_PATH) + ' -in ' + source + ' -out '+ os.path.join(LOG_PATH, time.strftime("%Y-%m-%d-%H-%M-%S")) + '.ubx'
 			proc = subprocess.Popen(args, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, preexec_fn=os.setsid)
 			socketio.start_background_task(watchStr2str, proc)
 			socketio.emit("str2str", True, namespace=SOCKET_NAMESPACE)

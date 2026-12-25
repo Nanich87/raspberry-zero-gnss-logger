@@ -1,4 +1,4 @@
-"""Parse the satellite tables of rtkrcv's console for the sky view.
+"""Parse the satellite and stream tables of rtkrcv's console.
 
 "satellite" has the azimuth, elevation and used flag of each satellite,
 "observ" the signal strength (C/N0) of each satellite being tracked.
@@ -8,6 +8,8 @@ merge() joins the two into a list of dicts:
 
 az and el are None until rtkrcv has the satellite's ephemeris and a position;
 snr is None if the receiver reports none on L1.
+
+"stream" tells how much correction data has arrived, see parse_stream().
 """
 
 SYSTEMS = {"G": "GPS", "R": "GLONASS", "E": "Galileo", "C": "BeiDou",
@@ -35,8 +37,8 @@ def parse_satellite(text):
 	return sats
 
 
-def parse_observ(text):
-	"""Output of "observ -1", rover only: {id: snr}.
+def parse_observ(text, receiver="1"):
+	"""Output of "observ -1" for one receiver, "1" rover or "2" base: {id: snr}.
 
 	date time SAT R P1(m) L1(cyc) D1(Hz) S1 LLI
 
@@ -45,8 +47,8 @@ def parse_observ(text):
 	sats = {}
 	for line in text.splitlines():
 		t = line.split()
-		if len(t) < 6 or t[0].count("/") != 2 or t[3] != "1":
-			continue   # header, command echo, base station
+		if len(t) < 6 or t[0].count("/") != 2 or t[3] != receiver:
+			continue   # header, command echo, the other receiver
 		try:
 			snr = float(t[-2])
 		except ValueError:
@@ -65,3 +67,28 @@ def merge(positions, signals):
 			"snr": snr, "used": used})
 	result.sort(key=lambda s: (order.index(s["sys"]) if s["sys"] in order else len(order), s["id"]))
 	return result
+
+
+# "stream" prints fixed-width columns: the path takes 24 characters after these
+_STREAM_PATH = 68
+_STREAM_MESSAGE = _STREAM_PATH + 24 + 1
+
+
+def parse_stream(text, name="input base"):
+	"""One row of "stream": {"type", "bytes", "bps", "message"}, or None.
+
+	Stream  Type  Fmt  S  In-byte  In-bps  Out-byte  Out-bps  Path  Message
+
+	The path is left out on purpose: for NTRIP it starts with the caster's
+	user name and password."""
+	for line in text.splitlines():
+		if not line.startswith(name + " "):
+			continue
+		t = line[len(name):_STREAM_PATH].split()
+		try:
+			# the format may be blank, so count from the end
+			return {"type": t[0], "bytes": int(t[-4]), "bps": int(t[-3]),
+				"message": line[_STREAM_MESSAGE:].strip()}
+		except (IndexError, ValueError):
+			return None
+	return None

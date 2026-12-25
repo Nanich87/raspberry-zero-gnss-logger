@@ -101,9 +101,9 @@
 
         var enabled = {
             start:    c && !b && !r && !l && !syncing,
-            stop:     c && !b && r && !l,
+            stop:     c && !b && r,
             restart:  c && !b && r && !l,
-            str2str:  c && !b && !r && !syncing,
+            str2str:  c && !b && !syncing,
             sync:     c && !b && !r && !l && state.timesync !== true && !syncing,
             shutdown: c && !b && !l
         };
@@ -535,9 +535,44 @@
         b.querySelector(".bar-id").textContent = s.id;
     }
 
+    var CORR_IDLE_S = 10;    // seconds without data before corrections count as lost
+    var CORR_START_S = 30;   // the same right after the rover starts
+
+    function renderCorrections(c) {
+        var value = "—", tone = "muted", sub = "", hint = "";
+        if (state.connected && !state.rover) value = "Off";
+        else if (state.connected && !c) { value = "Waiting…"; tone = "warn"; }
+        else if (c && c.type === "-") { value = "None"; sub = "not set in the profile"; }
+        else if (c) {
+            var secs = Math.round(c.idle);
+            var idle = secs < 120 ? secs + " s" : Math.round(secs / 60) + " min";
+            // a caster that refuses the login just hangs up
+            var refused = !c.bytes && c.message === "disconnected";
+            var message = refused ? "check login" : c.message;
+            hint = refused ? "The caster closes the connection: check the user name, password and mountpoint in the profile" : c.message;
+            if (c.bytes && c.idle < CORR_IDLE_S) {
+                value = "Receiving";
+                tone = c.sats ? "ok" : "warn";
+                sub = (c.sats ? c.sats + " base sats" : "no base sats yet") + " · " + (c.bps / 8000).toFixed(1) + " kB/s";
+            } else if (!c.bytes && c.idle < CORR_START_S) {
+                value = "Connecting…";
+                tone = "warn";
+                sub = message;
+            } else {
+                value = "No data";
+                tone = "err";
+                sub = "for " + idle + (message ? " · " + message : "");
+            }
+        }
+        setTile("t-corr", value, tone);
+        $("t-corr").querySelector(".tile-sub").textContent = sub || "\u00a0";
+        $("t-corr").title = hint;
+    }
+
     function renderSky() {
         if (!state.connected || !state.rover) sky.data = null;
         var fresh = sky.data && Date.now() - sky.at < SKY_STALE_MS;
+        renderCorrections(fresh ? sky.data.corrections : null);
         var sats = fresh ? sky.data.sats : [];
 
         $("sky").hidden = !sats.length;
