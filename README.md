@@ -297,7 +297,7 @@ All profiles use kinematic mode with a 15° elevation mask.
 
 The startup command file is sent to the receiver when `rtkrcv` starts:
 
-- **`6m.cmd`** turns on raw measurement output on the NEO-6M (`RXM-RAW`, `RXM-SFRB`). It uses an undocumented command that works on firmware 7.03.
+- **`6m.cmd`** turns on raw measurement output on the NEO-6M (`RXM-RAW`, `RXM-SFRB`). It uses an undocumented command that works on firmware 7.03. It also turns NMEA off on the Pi's port until the next power cycle, which makes raw recordings about four times smaller.
 - **`m8t.cmd`** sets 1 Hz and turns on everything `rtkrcv` needs on UART1: raw measurements (`RXM-RAWX`), navigation subframes (`RXM-SFRBX`) and time marks (`TIM-TM2`). It turns NMEA off on UART1 only, so u-center still works over USB. So the rover works even after the receiver loses its saved settings.
 - **`f9p.cmd`** turns on `TIM-TM2` time-mark messages, for event logging through the EXTINT pin.
 
